@@ -10,7 +10,7 @@ Phase 1 establishes persistent Cloud Firestore storage, Firebase Authentication 
 
 Use a dedicated Firebase project for InsureAPI. Do not reuse another application's database.
 
-Apply `firebase/migrations/202610030001_phase1_foundation.sql`, then configure the variables in `.env.example`.
+Configure the Firebase web and Admin SDK variables in `.env.example`. This application stores operational data in Cloud Firestore; the checked-in `supabase/migrations` files are legacy PostgreSQL schemas and are not used by the Firebase application.
 
 Production requires:
 - `NODE_ENV=production`
@@ -33,13 +33,13 @@ The API verifies Firebase ID tokens on every protected request. Firestore access
 6. Run `npm run lint`.
 7. Run `npm run build`.
 
-### Current roadmap
+### Current capabilities
 
 1. Foundation — completed.
-2. Monitoring engine — current phase: real worker, retries/timeouts and durable checks.
+2. Monitoring engine — scheduled checks, retries/timeouts and durable check history.
 3. Reliability and alerting — completed: rolling reliability scoring, durable alert outbox, SMTP dispatch, incident escalation and fallback verification. Failover events are recorded; actual traffic/DNS routing remains deployment-specific.
-4. Security and quality — current phase: shared SSRF hardening with DNS pinning, automated unit tests, and CI verification gates.
-5. Deployment — staging/production, observability, backups, DR and smoke tests.
+4. Security and quality — shared SSRF hardening with DNS pinning, automated unit tests, and CI verification gates.
+5. Deployment — Vercel web/API functions with an externally scheduled worker request.
 
 
 ### Phase 3 configuration
@@ -51,22 +51,24 @@ Fallback endpoints can be health-verified and recorded as failover events. This 
 
 ### Phase 4 verification
 
-Phase 4 adds reusable monitoring security/classification modules, automated tests, durable alert retry/backoff, bounded check-history cleanup, and separates the long-running monitor worker from the HTTP API lifecycle. for private/reserved IPv4 and IPv6 ranges, IPv4-mapped IPv6 addresses, HTTP status classification, and latency degradation. The worker and API use the same DNS validation and pinned-address HTTP agents, with redirects disabled for monitor targets.
+Phase 4 adds reusable monitoring security/classification modules, automated tests, durable alert retry/backoff, bounded check-history cleanup, and separates the monitor worker from the HTTP API lifecycle. Private and reserved IPv4/IPv6 ranges are blocked, DNS results are pinned, redirects are disabled, and HTTP status and latency are classified consistently.
 
 The repository also exposes `npm test`, `npm run verify`, and `npm run security:audit`. CI now runs linting, tests, and the production build on pushes and pull requests. Dependency audit results still depend on the current npm advisory database.
 
 
-### Worker deployment requirement
+### Vercel deployment and worker schedule
 
-The production API no longer starts the long-running monitor worker automatically. Run the worker as a separate persistent process/service using `npm run worker`, with the same Firebase Admin server-side credentials and SMTP configuration. This avoids coupling monitoring to an Express/serverless request lifecycle. A scheduler or managed worker platform should keep that process alive and restart it on failure.
+The production API does not start a persistent worker. The repository's GitHub Actions schedule calls `/api/cron/monitor-worker` every five minutes. Configure the same non-empty `CRON_SECRET` in Vercel and GitHub Actions, along with Firebase Admin credentials in Vercel. Configure SMTP credentials to enable email delivery.
 
-## Standalone deployment
+## Deploy on Vercel
 
-InsureAPI is a standalone Node.js + Express application. The same server serves the built Vite frontend and the /api/*, /health, and /ready endpoints. Production deployment does not require Vercel or a separate frontend host.
+Vercel serves the Vite frontend and Express API through the serverless function in `api/[...path].ts`. Keep the API and frontend on the same origin so Firebase ID tokens are sent to the protected API routes.
 
-- Build: npm run build
-- Start: npm start
-- Container: docker compose -f docker-compose.production.yml up -d --build
-- API and frontend are served from the same origin and port (default 3000).
-- The monitoring worker runs as a separate process/container against the same application and Firebase backend.
+- Build: `npm run build`
+- Local development: `npm run dev`
+- Set all Firebase web and Admin SDK values from `.env.example` in the Vercel environment.
+- Enable Email/Password sign-in in Firebase Authentication and provision Cloud Firestore in the same Firebase project.
+- Set `AUTH_REQUIRED=true`, `NODE_ENV=production`, `APP_URL`, and `CRON_SECRET` in Vercel.
+- Add the matching `CRON_SECRET` to GitHub repository Actions secrets for the scheduled monitoring workflow.
+- The `supabase/migrations` directory is legacy and must not be applied to Firestore.
 

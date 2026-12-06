@@ -82,21 +82,26 @@ export default function MonitorDetail({ monitor, onTriggerFallback, onCheckHealt
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, latency, email: alertEmail || monitor.alertEmail }),
       });
-      if (!res.ok) throw new Error("Failed to send notification");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(typeof data?.error === "string" ? data.error : "Failed to send notification");
+      }
       toast.success("Notification sent successfully", {
         description: `Alert sent to ${alertEmail || monitor.alertEmail}`
       });
     } catch (error) {
-      toast.error("Failed to send notification");
+      toast.error(error instanceof Error ? error.message : "Failed to send notification");
     }
   };
 
   const handleCheckHealth = async () => {
     if (!onCheckHealth) return;
     setIsChecking(true);
+    let failed = false;
     try {
       const result = await onCheckHealth(monitor.id);
       setHealthResult(result);
+      failed = !result.ok;
       if (result.ok) {
         toast.success("Health check passed", {
           description: `Status: ${result.status} ${result.statusText}`,
@@ -110,10 +115,10 @@ export default function MonitorDetail({ monitor, onTriggerFallback, onCheckHealt
       toast.error("Failed to perform health check");
     } finally {
       setIsChecking(false);
-      // Auto-fallback logic
-      if (healthResult && !healthResult.ok && monitor.autoFallbackEnabled && fallbackStatus === 'idle') {
-        toast.info("Autonomous failover triggered by Auto-Fallback policy");
-        handleFallback();
+      if (failed && monitor.autoFallbackEnabled) {
+        toast.info("Fallback endpoint verification is available in Monitoring Rules", {
+          description: "Traffic failover requires a configured routing integration.",
+        });
       }
     }
   };
@@ -151,39 +156,9 @@ export default function MonitorDetail({ monitor, onTriggerFallback, onCheckHealt
   };
 
   const handleFallback = async () => {
-    if (!onTriggerFallback) return;
-    setFallbackStatus('loading');
-    setFallbackLogs([
-      "Initializing failover sequence...",
-      "Detecting primary endpoint failure...",
-      "Verifying secondary endpoint health..."
-    ]);
-    
-    try {
-      // Simulate technical steps
-      await new Promise(resolve => setTimeout(resolve, 800));
-      setFallbackLogs(prev => [...prev, "Secondary endpoint verified (200 OK)"]);
-      await new Promise(resolve => setTimeout(resolve, 600));
-      setFallbackLogs(prev => [...prev, "Rerouting traffic at edge nodes..."]);
-      
-      await onTriggerFallback(monitor.id);
-      
-      await new Promise(resolve => setTimeout(resolve, 600));
-      setFallbackLogs(prev => [...prev, "Failover complete. Secondary route active."]);
-      
-      setFallbackStatus('success');
-      toast.success("Manual fallback initiated", {
-        description: `Traffic routed to ${monitor.fallbackUrl}`,
-      });
-      setTimeout(() => {
-        setFallbackStatus('idle');
-        setFallbackLogs([]);
-      }, 6000);
-    } catch (error) {
-      toast.error("Failed to trigger fallback");
-      setFallbackStatus('idle');
-      setFallbackLogs([]);
-    }
+    toast.info("Traffic failover is not configured", {
+      description: "Fallback health can be verified, but traffic routing requires a gateway, DNS, or load balancer integration.",
+    });
   };
 
   const chartData = monitor.history.map(h => ({

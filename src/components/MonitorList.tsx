@@ -141,8 +141,8 @@ export default function MonitorList({ monitors, selectedId, onSelect, onTriggerF
               onClick={(e) => {
                 e.stopPropagation();
                 if (onTriggerFallback) {
-                  onTriggerFallback(monitor.id).then(() => {
-                    toast.success(`Fallback triggered for ${monitor.name}`);
+                  void onTriggerFallback(monitor.id).catch((error: unknown) => {
+                    toast.error(error instanceof Error ? error.message : "Traffic failover is not configured");
                   });
                 }
               }}
